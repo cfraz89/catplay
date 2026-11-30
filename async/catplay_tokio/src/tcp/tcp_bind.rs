@@ -5,9 +5,34 @@ use std::{
 };
 
 use libc::{
-    AF_INET, AF_INET6, IPV6_V6ONLY, SO_BINDTODEVICE, SO_REUSEADDR, SO_REUSEPORT, SOCK_STREAM, SOL_SOCKET, bind, c_int, c_void, in_addr,
-    listen, setsockopt, sockaddr, sockaddr_in, sockaddr_in6, socket, socklen_t,
+    AF_INET, AF_INET6, IPV6_V6ONLY, SO_REUSEADDR, SO_REUSEPORT, SOCK_STREAM, SOL_SOCKET, bind, c_int, c_void, in_addr, listen,
+    setsockopt, sockaddr, sockaddr_in, sockaddr_in6, socket,
 };
+
+/// SO_BINDTODEVICE needs CAP_NET_RAW, which Android apps never have; they bind to a network
+/// through ConnectivityManager instead.
+fn bind_to_device(fd: c_int, iface: &str) -> io::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        let mut ifname = iface.to_string();
+        ifname.push('\0');
+        let ret = unsafe {
+            setsockopt(
+                fd,
+                SOL_SOCKET,
+                libc::SO_BINDTODEVICE,
+                ifname.as_ptr() as *const c_void,
+                ifname.len() as libc::socklen_t,
+            )
+        };
+        if ret != 0 {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (fd, iface);
+    Ok(())
+}
 
 pub fn bind_iface_ipv6(port: u16, iface: &str) -> io::Result<TcpListener> {
     const BACKLOG: usize = 128;
@@ -20,18 +45,7 @@ pub fn bind_iface_ipv6(port: u16, iface: &str) -> io::Result<TcpListener> {
 
         let guard = OwnedFd::from_raw_fd(fd);
 
-        let mut ifname = iface.to_string();
-        ifname.push('\0');
-        if setsockopt(
-            fd,
-            SOL_SOCKET,
-            SO_BINDTODEVICE,
-            ifname.as_ptr() as *const c_void,
-            ifname.len() as socklen_t,
-        ) != 0
-        {
-            return Err(io::Error::last_os_error());
-        }
+        bind_to_device(fd, iface)?;
 
         if setsockopt(
             fd,
@@ -121,18 +135,7 @@ pub fn bind_iface_ipv4(port: u16, iface: &str) -> io::Result<TcpListener> {
             return Err(io::Error::last_os_error());
         }
 
-        let mut ifname = iface.to_string();
-        ifname.push('\0');
-        if setsockopt(
-            fd,
-            SOL_SOCKET,
-            SO_BINDTODEVICE,
-            ifname.as_ptr() as *const c_void,
-            ifname.len() as libc::socklen_t,
-        ) != 0
-        {
-            return Err(io::Error::last_os_error());
-        }
+        bind_to_device(fd, iface)?;
 
         let addr = sockaddr_in {
             sin_family: AF_INET as _,
