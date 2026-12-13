@@ -76,8 +76,12 @@ plist_struct! {
         pub status_flags: AirPlayStatus,
 
         // Modern CarPlay
-        pub hevc_info: Option<HevcInfo>
+        pub hevc_info: Option<HevcInfo>,
         // pub vehicle_information: VehicleInformation,
+
+        /// The whole response, including keys the fields above don't cover.
+        #[serde(skip)]
+        pub raw: Option<catplay_plist::Value>,
     }
 }
 
