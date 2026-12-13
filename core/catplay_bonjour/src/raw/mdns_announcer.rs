@@ -170,6 +170,8 @@ impl MdnsAnnouncer {
         Ok(())
     }
 
+    /// Best effort: kernels before 5.7 want CAP_NET_RAW for it, which Android apps lack, and the
+    /// multicast membership already ties the socket to the interface.
     fn bind_to_device(fd: std::os::fd::RawFd, iface: &str) -> io::Result<()> {
         #[cfg(any(target_os = "linux", target_os = "android"))]
         {
@@ -184,7 +186,11 @@ impl MdnsAnnouncer {
                 )
             };
             if ret < 0 {
-                return Err(io::Error::last_os_error());
+                let err = io::Error::last_os_error();
+                if err.raw_os_error() == Some(libc::EPERM) {
+                    return Ok(());
+                }
+                return Err(err);
             }
         }
 
