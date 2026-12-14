@@ -1,5 +1,6 @@
 use std::{
     collections::VecDeque,
+    net::TcpStream,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -65,6 +66,7 @@ pub struct ScreenTransmitSession {
 impl ScreenTransmitSession {
     pub const DEFAULT_MAX_PENDING_FRAMES: usize = 8;
     pub const DEFAULT_KEEP_ALIVE: Duration = Duration::from_millis(1000);
+    const NOTSENT_LOWAT: libc::c_int = 32 * 1024;
 
     pub fn new(
         cipher: AirPlayStreamEncryption,
@@ -127,6 +129,30 @@ impl TcpSession for ScreenTransmitSession {
         Ok(codec)
     }
 
+    /// Bounds unsent bytes in the kernel, so a slow link backs up into the queue instead.
+    fn init_stream(&mut self, stream: &mut TcpStream) -> RtspResult<()> {
+        stream.set_nodelay(true)?;
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        {
+            use std::os::fd::AsRawFd;
+            let lowat: libc::c_int = Self::NOTSENT_LOWAT;
+            // SAFETY: a valid fd and a c_int option the size passed.
+            let ret = unsafe {
+                libc::setsockopt(
+                    stream.as_raw_fd(),
+                    libc::IPPROTO_TCP,
+                    libc::TCP_NOTSENT_LOWAT,
+                    (&lowat as *const libc::c_int).cast(),
+                    std::mem::size_of::<libc::c_int>() as libc::socklen_t,
+                )
+            };
+            if ret != 0 {
+                warn!("TCP_NOTSENT_LOWAT failed: {}", std::io::Error::last_os_error());
+            }
+        }
+        Ok(())
+    }
+
     async fn reconcile(&mut self, sink: &mut dyn TcpSink<Self>) -> RtspResult<()> {
         let mut ops = self.pending_ops.lock().unwrap();
         let shutting_down = ops.iter().any(|op| op.is_shutdown());
@@ -141,7 +167,12 @@ impl TcpSession for ScreenTransmitSession {
         self.queued_frames_sum += ops.iter().filter(|op| op.is_frame()).count() as u64;
         self.queued_frames_samples += 1;
 
+        // A frame at a time: frames left queued are ones the sender can still drop.
         while let Some(elem) = ops.pop_front() {
+            if elem.is_frame() && !sink.is_writable() && !shutting_down {
+                ops.push_front(elem);
+                break;
+            }
             match elem {
                 ScreenTransmitOp::Configure(config, pts) => {
                     debug!("Writing AVCC config now");

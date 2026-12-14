@@ -64,9 +64,9 @@ impl<'a, S: TcpSession> TcpSink<S> for TcpSinkBuffer<'a, S> {
         self.codec
     }
 
+    /// False while earlier writes still wait for the socket.
     fn is_writable(&self) -> bool {
-        // TODO: track unwritable status
-        true
+        self.composites.is_empty()
     }
 
     fn write(&mut self, item: CItem<S::Codec>) -> Result<(), S::Error> {
