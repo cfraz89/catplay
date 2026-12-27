@@ -5,7 +5,7 @@ use log::{debug, info, trace, warn};
 use std::time::{Duration, Instant};
 
 use crate::{
-    audio::{AudioPlayerBox, AudioRecorderBox, codec::AudioEncoder},
+    audio::{AudioCodec, AudioPlayerBox, AudioRecorderBox, codec::AudioEncoder},
     carplay_tx::{
         AirPlayTransmitterBootstrap, AirPlayTransmitterBootstrapError, AirPlayTransmitterBootstrapSession, AirPlayTransmitterSessionError,
         StreamState, TeardownGuard, transmitter::AirPlayTransmitterBootstrapStreams,
@@ -224,6 +224,10 @@ impl AirPlayTransmitterImpl {
 
         let encoder = RtpReceiver::init_codec_record(&desc)?;
         let _sample_rate = encoder.output_type().sample_rate;
+        // AAC-LC media: declare the samples per access unit the encoder produces.
+        if stream_type == StreamType::MainHighAudio && encoder.output_type().format == AudioCodec::Mpeg4Aac {
+            desc.spf = Some(u64::from(encoder.output_type().frames_per_packet));
+        }
 
         let mut player_pair = None;
         if let Some(player) = player {

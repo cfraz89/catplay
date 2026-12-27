@@ -1,6 +1,6 @@
 use crate::{
     AudioCodec, AudioStreamBasicDescription,
-    codec::{AudioEncoder, AudioEncoderFactory, opus::OpusEncoder, pcm::PcmEncoder, runtime::CodecDispatchError},
+    codec::{AudioEncoder, AudioEncoderFactory, aac::AacEncoder, opus::OpusEncoder, pcm::PcmEncoder, runtime::CodecDispatchError},
 };
 
 pub struct AudioEncoderDispatch {
@@ -8,7 +8,7 @@ pub struct AudioEncoderDispatch {
 }
 
 enum Dispatch {
-    // Aac(AacDecoder),
+    Aac(AacEncoder),
     Opus(OpusEncoder),
     Pcm(PcmEncoder),
 }
@@ -19,6 +19,7 @@ impl AudioEncoder for Dispatch {
 
     fn output_type(&self) -> AudioStreamBasicDescription {
         match self {
+            Dispatch::Aac(enc) => enc.output_type(),
             Dispatch::Opus(dec) => dec.output_type(),
             Dispatch::Pcm(dec) => dec.output_type(),
         }
@@ -26,6 +27,7 @@ impl AudioEncoder for Dispatch {
 
     fn input_type(&self) -> AudioStreamBasicDescription {
         match self {
+            Dispatch::Aac(enc) => enc.input_type(),
             Dispatch::Opus(dec) => dec.input_type(),
             Dispatch::Pcm(dec) => dec.input_type(),
         }
@@ -33,6 +35,7 @@ impl AudioEncoder for Dispatch {
 
     fn encode(&mut self, samples: &[Self::Sample], output: &mut [u8]) -> Result<(usize, usize), Self::Error> {
         match self {
+            Dispatch::Aac(enc) => Ok(enc.encode(samples, output)?),
             Dispatch::Opus(dec) => Ok(dec.encode(samples, output)?),
             Dispatch::Pcm(dec) => Ok(dec.encode(samples, output)?),
         }
@@ -58,7 +61,7 @@ impl AudioEncoderFactory for AudioEncoderDispatch {
 
         let codec = match output.format {
             AudioCodec::LinearPcm => Dispatch::Pcm(PcmEncoder::new(input, output)?),
-            // AudioCodec::Mpeg4Aac | AudioCodec::Mpeg4AacEld => Dispatch::Aac?),
+            AudioCodec::Mpeg4Aac | AudioCodec::Mpeg4AacEld => Dispatch::Aac(AacEncoder::new(input, output)?),
             AudioCodec::Opus => Dispatch::Opus(OpusEncoder::new(input, output)?),
             _ => return Err(CodecDispatchError::UnsupportedCodec(input.format, output.format)),
         };
