@@ -242,6 +242,7 @@ dependencies = [
  "bitflags",
  "catplay_ring",
  "fdk-aac",
+ "fdk-aac-sys",
  "log",
  "opus2",
  "thiserror 2.0.18",

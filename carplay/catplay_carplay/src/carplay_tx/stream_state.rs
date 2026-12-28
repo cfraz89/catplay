@@ -33,11 +33,12 @@ impl<T> StreamState<T> {
         Self::Unconnected { stream_type }
     }
 
-    pub fn connect(&mut self, stream: T, latency: Duration) {
+    /// `stream_type` is the one in SETUP, which TEARDOWN has to name: main audio is one of two.
+    pub fn connect(&mut self, stream: T, stream_type: StreamType, latency: Duration) {
         *self = Self::Stream {
             stream,
             latency,
-            stream_type: self.stream_type(),
+            stream_type,
             uuid: None,
         }
     }
@@ -169,5 +170,22 @@ impl<T: AsyncShutdown> AsyncShutdown for StreamState<T> {
         if let StreamState::Stream { stream, .. } = self {
             stream.shutdown().await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn teardown_names_the_type_set_up() {
+        let mut state = StreamState::new(StreamType::MainAudio);
+        state.connect((), StreamType::MainHighAudio, Duration::ZERO);
+        assert_eq!(state.stream_type(), StreamType::MainHighAudio);
+        assert!(state.take().is_some());
+        assert_eq!(state.stream_type(), StreamType::MainHighAudio);
+
+        state.connect((), StreamType::MainAudio, Duration::ZERO);
+        assert_eq!(state.stream_type(), StreamType::MainAudio);
     }
 }

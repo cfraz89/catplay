@@ -121,8 +121,12 @@ impl TeardownTask {
         // Shutdown the TCP socket first, then immediately send TEARDOWN. This ordering is important.
         // sleep(Duration::from_millis(5)).await;
         warn!("Teardown {stream_type:?}: sending TEARDOWN request");
-        client.teardown(teardown).await?;
-        warn!("Teardown {stream_type:?}: ACK-ed by receiver");
+        match client.teardown(teardown).await {
+            Ok(()) => warn!("Teardown {stream_type:?}: ACK-ed by receiver"),
+            // The session outlives its audio.
+            Err(err) if stream_type != StreamType::Screen => warn!("Teardown {stream_type:?}: refused: {err}"),
+            Err(err) => return Err(err),
+        }
         Ok(())
     }
 }

@@ -266,7 +266,7 @@ impl AirPlayTransmitterImpl {
             (encoder, recorder),
         )?;
 
-        stream.connect(rtp, latency);
+        stream.connect(rtp, stream_type, latency);
         Ok(guard)
     }
 
