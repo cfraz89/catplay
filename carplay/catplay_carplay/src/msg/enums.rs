@@ -16,6 +16,9 @@ plist_bitflags! {
 plist_enum_repr! {
     #[repr(u8)]
     pub enum PrimaryInputDevice {
+        /// 0, or any value not listed here.
+        #[serde(other)]
+        Unknown = 0,
         /// Accessory uses touchscreen as primary input.
         #[default]
         TouchScreen = 1,

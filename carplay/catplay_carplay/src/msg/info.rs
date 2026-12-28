@@ -322,6 +322,20 @@ mod display_tests {
     }
 
     #[test]
+    fn display_with_unknown_primary_input_device_parses() {
+        // "coolwish" units send 0.
+        let mut binary = Vec::new();
+        to_writer_binary(&mut binary, &Display::default()).unwrap();
+        let mut display_entry: Dictionary = from_bytes(&binary).unwrap();
+        display_entry.insert("primaryInputDevice".into(), Value::from(0u64));
+
+        binary.clear();
+        to_writer_binary(&mut binary, &display_entry).unwrap();
+        let display: Display = from_bytes(&binary).unwrap();
+        assert_eq!(display.primary_input_device.map(|device| device as u8), Some(0));
+    }
+
+    #[test]
     fn main_display_does_not_gain_alt_display_keys() {
         let mut binary = Vec::new();
         to_writer_binary(&mut binary, &Display::default()).unwrap();
