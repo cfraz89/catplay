@@ -12,7 +12,8 @@ use crate::{
     rtsp_session::RtspTransmitterHandle,
 };
 use catplay_hap::{HomekitStorageRef, auth_setup::MfiSapSuccess};
-use log::debug;
+use catplay_plist::pretty_plist_value_with_limit;
+use log::{debug, warn};
 use uuid::Uuid;
 
 #[derive(Clone)]
@@ -62,10 +63,14 @@ impl AirPlayRtspClient {
         let mut req = RtspRequest::with_plist(RtspMethod::Get, "/info", InfoMessage::default())?;
         req.set_header(HttpHeader::UserAgent, AIRPLAY_TX_SDK_USER_AGENT);
         let resp = self.rtsp.request_timeout(req, Self::INFO_TIMEOUT).await?.ok()?;
-        let mut info: InfoMessageResponse = resp.get_plist()?;
-        info.raw = catplay_plist::from_bytes(&resp.payload).ok();
+        let raw: Option<catplay_plist::Value> = catplay_plist::from_bytes(&resp.payload).ok();
+        let info: InfoMessageResponse = resp.get_plist().inspect_err(|_| {
+            if let Some(raw) = &raw {
+                warn!("Unparsable /info: {}", pretty_plist_value_with_limit(raw, 0));
+            }
+        })?;
 
-        Ok(info)
+        Ok(InfoMessageResponse { raw, ..info })
     }
 
     pub async fn teardown(&self, req: TeardownPayload) -> RtspResult<()> {

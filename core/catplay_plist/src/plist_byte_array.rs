@@ -89,6 +89,18 @@ impl de::Visitor<'_> for DataVisitor {
     {
         Ok(v.into())
     }
+
+    /// "coolwish" units send an empty string for absent data.
+    fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        if v.is_empty() {
+            Ok(PlistByteArray::default())
+        } else {
+            Err(E::invalid_type(de::Unexpected::Str(v), &self))
+        }
+    }
 }
 
 impl<'de> de::Deserialize<'de> for PlistByteArray {
@@ -97,5 +109,32 @@ impl<'de> de::Deserialize<'de> for PlistByteArray {
         D: de::Deserializer<'de>,
     {
         deserializer.deserialize_byte_buf(DataVisitor)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use plist::Value;
+
+    fn parse(value: Value) -> Result<PlistByteArray, plist::Error> {
+        let mut binary = Vec::new();
+        plist::to_writer_binary(&mut binary, &value).unwrap();
+        plist::from_bytes(&binary)
+    }
+
+    #[test]
+    fn empty_string_is_no_data() {
+        assert!(parse(Value::from("")).unwrap().is_empty());
+    }
+
+    #[test]
+    fn other_strings_are_refused() {
+        assert!(parse(Value::from("text")).is_err());
+    }
+
+    #[test]
+    fn data_is_kept() {
+        assert_eq!(parse(Value::Data(vec![1, 2, 3])).unwrap().as_ref(), [1, 2, 3]);
     }
 }
