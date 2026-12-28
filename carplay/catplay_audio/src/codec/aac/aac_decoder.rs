@@ -13,6 +13,8 @@ pub struct AacDecoder {
 pub enum AacError {
     #[error("{0}")]
     Aac(fdk_aac::dec::DecoderError),
+    #[error("AAC encoder error {0}")]
+    Encoder(u32),
     #[error("Unknown")]
     Unknown,
 }
