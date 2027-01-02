@@ -52,6 +52,8 @@ plist_struct! {
         pub limited_ui_elements: Vec<LimitedUIElement>,
         #[serde(rename = "limitedUI", default)]
         pub limited_ui: FlexBool,
+        /// Absent on a Carlinkit 5.0
+        #[serde(default)]
         pub manufacturer: String,
         pub model: String,
         pub modes: ChangeModes,
@@ -220,6 +222,18 @@ impl Display {
 mod display_tests {
     use super::*;
     use catplay_plist::{Dictionary, Value, from_bytes, to_writer_binary};
+
+    #[test]
+    fn info_accepts_an_omitted_manufacturer() {
+        let mut bytes = Vec::new();
+        to_writer_binary(&mut bytes, &InfoMessageResponse::default()).unwrap();
+        let mut fields: Dictionary = from_bytes(&bytes).unwrap();
+        assert!(fields.remove("manufacturer").is_some());
+
+        bytes.clear();
+        to_writer_binary(&mut bytes, &fields).unwrap();
+        assert_eq!(from_bytes::<InfoMessageResponse>(&bytes).unwrap().manufacturer, "");
+    }
 
     #[test]
     fn alt_display_round_trips_without_losing_keys() {

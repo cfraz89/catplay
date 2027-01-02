@@ -318,7 +318,8 @@ impl AirPlayTransmitterBootstrapSession {
 
     fn handle_setup_result(&mut self, resp: BootstrapResult) {
         if !self.wants_pair_setup
-            && let Err(err) = resp
+            && let Err(err) = &resp
+            && pairing_may_help(err)
         {
             self.wants_pair_setup = true;
             warn!("Failed first SETUP, attempting crypto upgrade: {err}");
@@ -590,3 +591,25 @@ impl Drop for AirPlayTransmitterBootstrapSession {
 }
 
 impl RtspTransmitterCallback for AirPlayTransmitterBootstrapSession {}
+
+/// An accessory's /info format doesn't depend on pairing.
+fn pairing_may_help(err: &AirPlayTransmitterBootstrapError) -> bool {
+    !matches!(err, AirPlayTransmitterBootstrapError::FailedInfo(RtspError::UnparsablePlist(_)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rtsp_frame::HttpStatus;
+
+    #[test]
+    fn only_an_unparsable_info_rules_out_pairing() {
+        let unparsable = RtspError::UnparsablePlist(catplay_plist::from_bytes::<InfoMessageResponse>(b"").unwrap_err().into());
+        let refused = RtspError::Code(HttpStatus::Forbidden);
+
+        assert!(!pairing_may_help(&AirPlayTransmitterBootstrapError::FailedInfo(unparsable.clone())));
+        assert!(pairing_may_help(&AirPlayTransmitterBootstrapError::FailedInfo(refused.clone())));
+        assert!(pairing_may_help(&AirPlayTransmitterBootstrapError::FailedInitialSetup(unparsable)));
+        assert!(pairing_may_help(&AirPlayTransmitterBootstrapError::FailedInitialSetup(refused)));
+    }
+}
